@@ -36,7 +36,9 @@ export function ResetPasswordPage() {
     );
   }
 
-  if (loading) {
+  // Only wait while the user is unknown — a background token refresh must not
+  // flash the skeleton over the form of an already-restored recovery session.
+  if (loading && !supabaseUser) {
     return (
       <ResetLayout>
         <div className="space-y-5" role="status" aria-live="polite">

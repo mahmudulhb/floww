@@ -84,8 +84,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sb: SupabaseClient = getSupabaseClient();
     let cancelled = false;
+    // Sequence guard: auth events (INITIAL_SESSION, SIGNED_IN, SIGNED_OUT,
+    // TOKEN_REFRESHED, …) can overlap when the network is slow, and two
+    // resolve() calls may then finish OUT OF ORDER. A stale one must never be
+    // allowed to overwrite the results of a newer one (it would resurrect a
+    // signed-out user as a ghost session, or hide a just-signed-in one).
+    let latestResolveSeq = 0;
 
     const resolve = async () => {
+      const seq = ++latestResolveSeq;
       setLoading(true);
       setError(null);
       try {
@@ -96,17 +103,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const [wsId, accountSuspension] = user
           ? await Promise.all([fetchMyWorkspaceId(), fetchMySuspension()])
           : [null, null];
-        if (cancelled) return;
+        if (cancelled || seq !== latestResolveSeq) return;
         setSupabaseUser(user);
         setWorkspaceId(wsId);
         setSuspension(accountSuspension);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to reach Supabase.');
+        if (!cancelled && seq === latestResolveSeq) {
+          setError(err instanceof Error ? err.message : 'Failed to reach Supabase.');
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && seq === latestResolveSeq) setLoading(false);
       }
     };
 
+    // NOTE: no supabase-js call is ever awaited inside the callback itself —
+    // gotrue-js awaits listener callbacks, and a blocking call there can
+    // deadlock on the client's internal locks. Fire-and-forget is safe.
     void resolve();
     const { data: authListener } = sb.auth.onAuthStateChange(() => {
       void resolve();
@@ -117,12 +129,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // The data client is rebuilt only when the ACCOUNT or WORKSPACE changes —
+  // not on every auth event (getSession returns a fresh User object each
+  // time), so token refreshes do not churn the query layer.
+  const signedInEmail = supabaseUser?.email ?? 'Owner';
   const client = useMemo<DataClient>(
     () =>
-      workspaceId && supabaseUser
-        ? new SupabaseDataClient(workspaceId, supabaseUser.email ?? 'Owner')
+      workspaceId && signedInUserId
+        ? new SupabaseDataClient(workspaceId, signedInEmail)
         : NO_WORKSPACE_CLIENT,
-    [workspaceId, supabaseUser],
+    [workspaceId, signedInUserId, signedInEmail],
   );
 
   const user: SessionUser | null = useMemo(() => {

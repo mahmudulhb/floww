@@ -130,7 +130,7 @@ The invoice panel's **Print** opens an **A4 print preview** of a standalone invo
 | Layer | Choice | What it is used for |
 |---|---|---|
 | Frontend | **React 18 + TypeScript (strict)** + Vite | SPA with zero `any` in application code |
-| Routing | React Router v6 (`createBrowserRouter`) | The eight routes below, deep-linkable (`?invoice=`, `?lead=`, …) |
+| Routing | React Router v7 (`createBrowserRouter`) | The routes below, deep-linkable (`?invoice=`, `?lead=`, …) |
 | Styling | Tailwind CSS 3 (custom design tokens) | Warm-neutral canvas `#F7F8F5`, ink `#17211B`, brand green `#218653`, soft borders/radii/shadows |
 | UI primitives | Hand-rolled accessible components (shadcn-style API) | Dialog (focus trap, Esc, portal), dropdown, tabs, chips, skeletons, empty states, toasts — no heavy UI-kit dependency |
 | Icons | Lucide | All iconography |
@@ -147,9 +147,11 @@ Routes: `/` landing page · `/app` overview · `/cash-flow` · `/inventory` · `
 ### Production polish
 - **No demo fallback** — Supabase env vars are required; a missing backend shows a branded setup screen with exact instructions, never sample data.
 - **Custom 404** — unknown URLs show a branded "This page doesn't exist" page with a way back (works signed in or signed out); unit tested.
+- **Route-level error element** — any error thrown while rendering a route (including a lazy chunk that fails to load after a new deployment) shows a branded, retryable screen instead of React Router's raw error dump; unit tested.
+- **Deploy-race chunk recovery** — every page is a lazy chunk; when a new deployment invalidates the chunk an open tab references, the app performs exactly ONE safe full page reload (guarded by `sessionStorage`, so a genuinely broken build can never loop the browser) and only then falls back to the error screen; unit tested.
 - **Web app manifest** — installable app name, theme colors and icon.
 - **Error boundary** — a crashing component shows a branded recovery screen (reload + technical details), never a blank white page; unit tested.
-- **Loading states everywhere** — every table, card list and the notification center render skeletons while queries load; lazy route chunks get a branded splash instead of a blank flash; the auth page shows a "Checking your session…" card while a stored Supabase session is restored (no sign-in-form flash for returning users).
+- **Loading states everywhere** — every table, card list and the notification center render skeletons while queries load; lazy route chunks get a branded splash instead of a blank flash; the auth page shows a "Checking your session…" card while a stored Supabase session is restored (no sign-in-form flash for returning users), and guarded routes show a splash — never a bounce to the sign-in form — while auth state resolves.
 - **Explicit failure states** — failed data queries show a retryable error card (`Could not load your data`), never an empty list that looks like "no records"; a Supabase outage shows a retryable error screen instead of an infinite skeleton.
 - **Offline awareness** — an amber banner appears the moment the browser goes offline (with honest per-mode wording), and disappears on reconnect.
 - **Per-page document titles** — "Cash Flow · Floww" etc., restored on unmount.
@@ -171,7 +173,7 @@ Routes: `/` landing page · `/app` overview · `/cash-flow` · `/inventory` · `
 
 ## 6. Database and security
 
-Schema lives in six ordered migrations (`supabase/migrations/` — see the full list in the next section), all tables UUID-PK with timestamps, FKs and indexes:
+Schema lives in seven ordered migrations (`supabase/migrations/` — see the full list in the next section), all tables UUID-PK with timestamps, FKs and indexes:
 
 ```
 workspaces, workspace_members,
@@ -232,9 +234,14 @@ cp .env.example .env          # then fill in VITE_SUPABASE_URL / VITE_SUPABASE_A
 
 # 3. Supabase setup
 #    - Create a project at supabase.com
-#    - SQL Editor → run the migrations IN ORDER (all six on a fresh project):
-#        0001_init.sql → 0002_workspace_creation.sql → 0003_percent_discount_tax_numeric.sql
-#        → 0004_sku_case_insensitive.sql → 0005_admin.sql → 0006_admin_suspension_integrity.sql
+#    - SQL Editor → run ALL SEVEN migrations IN ORDER (fresh project):
+#        0001_init.sql
+#        0002_workspace_creation.sql
+#        0003_percent_discount_tax_numeric.sql
+#        0004_sku_case_insensitive.sql
+#        0005_admin.sql
+#        0006_admin_suspension_integrity.sql
+#        0007_invoice_product_stock.sql
 #      (Existing project that already ran 0001–0006: just run 0007.)
 #    - Sign up once in the app (creates an auth user)
 #    - ⚠️ seed.sql is a DEMO fixture: it creates the "Nokshi Craft House" sample
@@ -242,7 +249,7 @@ cp .env.example .env          # then fill in VITE_SUPABASE_URL / VITE_SUPABASE_A
 #      NEVER run it on a production database — it would fabricate business
 #      records and reassign workspace ownership. Local/demo databases only.
 
-# 4. (Optional, local verification) scripts/pg_test_rig.py applies all six
+# 4. (Optional, local verification) scripts/pg_test_rig.py applies all seven
 #    migrations to a disposable local PostgreSQL (with a Supabase-shaped auth
 #    stub) and asserts the security guarantees end-to-end: pip install pgserver
 #    && python3 scripts/pg_test_rig.py .
@@ -302,6 +309,9 @@ A suspended user sees an honest full-screen notice with the recorded reason and 
 - **Multi-currency** changes formatting only; conversion rates are out of scope.
 - **Accessibility** covers focus trapping, labels, ARIA roles and keyboard paths for the main flows, but a full screen-reader audit has not been done.
 - Partial stock quantities (kg) are supported and invoice lines linked to products deduct stock **when the invoice is sent** — but there are no automated credit notes: returning goods is a manual stock-in, and payments never touch stock.
+- **Auth deep-link behaviour depends on Supabase URL configuration** — the app handles the session exchange, but the Site URL / redirect allow-list must match the deployment (see Deployment and Troubleshooting). A misconfigured allow-list surfaces as an error from Supabase, not as an app bug.
+- **The deployed chunk-reload guard is per browser session** — after a deploy, each open tab recovers once on its next in-app navigation; a tab sitting on an already-loaded page keeps working until it navigates. A genuinely broken build still shows the branded error screen (by design, no infinite reload loop).
+- **Sign-out is client-initiated** — a suspended user’s open tab learns about the suspension on its next auth event or reload; the database itself cuts off data access immediately (RLS), so this only affects the UI, not data safety.
 
 ---
 
@@ -311,10 +321,11 @@ A suspended user sees an honest full-screen notice with the recorded reason and 
 npm test
 ```
 
-249 unit tests across 20 files verify the rules behind all five problems — plus the data
+266 unit tests across 24 files verify the rules behind all five problems — plus the data
 clients in `tests/data-clients.test.ts` (which pin the exact request payloads sent to
-Supabase), the app-shell components (error boundary, 404, page titles), and the new
-admin/legal/auth surfaces:
+Supabase), the app-shell components (error boundary, 404, route error element, deploy-race
+chunk recovery, page titles), and the admin/legal/auth surfaces including the sign-in race
+regressions:
 
 | Problem | Concrete test examples |
 |---|---|
@@ -325,7 +336,7 @@ admin/legal/auth surfaces:
 | **Customer care** | delivery/quality/refund/service classification with matched-rule audit; neutral feedback not flagged; escalation words → urgent priority; all three reply tones differ and never invent promises |
 | **Admin & suspension** | summary counts (incl. suspended); suspension reason validation (required, ≤500 chars); `suspensionBlockedReason` — never self, never admins, never twice; the admin page renders suspend/unsuspend with the required-reason dialog and **no impersonation**; the Edge Function's static security guarantees (admin re-verification, auth ban, token revocation, audit write, no `generateLink`); migration `0006`'s enforcement statements are pinned so a later edit cannot silently drop them |
 | **Invoice ↔ stock** | `invoiceStockDeltas` — net change per product when a sent invoice is created, edited (reduce → stock returns) or a line is removed; `validateInvoiceStock` — product named with exact shortage, fractional kg, duplicate lines summed, sent-edit judged on the NET change only, negative-stock policy short-circuit; migration `0007`'s product-workspace guard and `sale` reason are pinned |
-| **Auth & legal** | the reset page: short/mismatched passwords rejected before the server, successful update ends the recovery session, expired links are reported honestly, suspended accounts are refused; the Terms/Privacy pages state prohibited use, admin visibility, suspension policy and the report address; the sign-up card links both |
+| **Auth & legal** | the reset page: short/mismatched passwords rejected before the server, successful update ends the recovery session, expired links are reported honestly, suspended accounts are refused; the Terms/Privacy pages state prohibited use, admin visibility, suspension policy and the report address; the sign-up card links both; **the sign-in race regressions** — a just-signed-in user is never bounced back to an empty sign-in form, a stale auth resolution can never resurrect a signed-out user, and a new sign-up always lands on workspace onboarding and then `/app`; the router error element and the one-safe-reload chunk recovery are exercised end-to-end |
 | **Cross-cutting** | the seed fixture is internally consistent (payments ≤ totals; every required status present); attention engine derives all four alert kinds; grouped global search finds records |
 | **Notifications & print** | severity split puts only overdue invoices / stock-outs in "Critical"; snooze map honors multi-day durations; "Done" dismissals carry a state signature — a changed balance/stock/follow-up re-alerts, an unchanged one stays hidden; amount-in-words covers poisha/cents, lakh/crore (BDT/INR) and billion/million (USD/EUR/GBP) scales |
 
@@ -348,13 +359,18 @@ python3 scripts/pg_test_rig.py .
 
 **Frontend (Vercel or Netlify):**
 1. Push this repository to GitHub.
-2. Import it into Vercel/Netlify — framework **Vite** is auto-detected. SPA routing works out of the box: `vercel.json` (Vercel rewrite) and `public/_redirects` (Netlify) fall back to `index.html` for deep links like `/cash-flow` or `/auth/reset`.
+2. Import it into Vercel/Netlify — framework **Vite** is auto-detected. SPA routing works out of the box: `vercel.json` (Vercel rewrite) and `public/_redirects` (Netlify, shipped inside `dist/`) fall back to `index.html` for deep links like `/cash-flow` or `/auth/reset`. **If you deploy somewhere else** (S3, GitHub Pages, plain nginx, cPanel), you MUST configure the SPA fallback yourself — serve `index.html` for every unknown path — or deep links will 404 (see Troubleshooting).
 3. Build command `npm run build`, output directory `dist`.
 4. Add the two environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) from your Supabase project’s API settings (see `.env.example`). **Required** — without them the deployed site shows the “Floww needs a backend” setup screen. Never put a service-role key in a `VITE_*` variable.
-5. In Supabase → Authentication → URL Configuration, add your deployed URL as the Site URL and add `https://<your-domain>/auth/reset` to the redirect allow-list, so password-reset emails land on the set-new-password page.
+5. Supabase → Authentication → URL Configuration:
+   - **Site URL**: your deployed URL (e.g. `https://your-domain.com`) — this is where confirmation links land.
+   - **Redirect allow-list**: add at minimum
+     `https://<your-domain>/auth/reset` (password-reset landing) and
+     `https://<your-domain>/**` if you want all app routes reachable after email-link sign-in.
+   With the default “Confirm email” enabled, a confirmation link pointing at an unlisted URL fails with *Redirect URI not allowed* and the user cannot finish signing up.
 
 **Supabase:**
-1. Create the project; run the migrations **in order** (`0001_init.sql` → `0007_invoice_product_stock.sql`) in the SQL editor.
+1. Create the project; run the migrations **in order** (`0001_init.sql` → `0007_invoice_product_stock.sql`, all seven) in the SQL editor.
 2. Deploy the admin Edge Function if you use the admin panel: `supabase functions deploy admin-users` (then `supabase secrets set FLOWW_SERVICE_ROLE_KEY=<sb_secret_...>` only if the runtime does not inject the key).
 3. Sign up once in the deployed app to create your admin account.
 4. Auth → enable Email provider. The service-role key is used only by the Edge Function server-side — never in the frontend.
@@ -362,7 +378,31 @@ python3 scripts/pg_test_rig.py .
 
 ---
 
-## 11. What we would build next (prioritized)
+## 11. Troubleshooting
+
+### “I have to enter my email and password twice to sign in”
+
+Fixed in this codebase. The root cause was a race between the sign-in call and the app’s auth listener: `signInWithPassword` resolved (and the auth page navigated to `/app`) *before* the provider’s `onAuthStateChange → resolve()` chain had fetched the user, so the route guard saw “no user” and bounced the just-signed-in person back to an empty sign-in form. Three changes fixed it:
+
+- `RequireReady` now **waits** (branded splash) while auth is resolving instead of redirecting, and shows a retryable error screen when Supabase cannot be reached (instead of pretending the user is signed out).
+- The auth page added a **safety net**: a user who is signed in AND has a workspace is redirected into the app instead of sitting on the sign-in form.
+- The provider **sequences** its resolutions, so a slow stale auth event (e.g. a token refresh that finishes after a sign-out) can never overwrite newer state.
+
+If it reappears: check the browser console for the exact order of Supabase auth events, and confirm you are on a build that includes `src/app/require-ready.tsx`’s splash-on-resolving logic (`tests/auth-race-regression.test.tsx` pins the behavior).
+
+### “Webpage not found” (browser 404 screen)
+
+The app itself always answers any known route — including a branded 404 page for unknown ones — so a browser-level “webpage not found” is the **host** refusing the URL before the app loads. In order of likelihood:
+
+1. **SPA rewrite not applied by the host.** Deep links (`/cash-flow`, `/auth/reset`, `/settings`) need the host to serve `index.html` for unknown paths. Verify: `vercel.json` (Vercel) and `public/_redirects` (Netlify) are in the repo and land in the deployed output. **Not using Vercel or Netlify?** configure the fallback yourself (e.g. nginx `try_files $uri /index.html;`, S3/CloudFront error-document, GitHub Pages 404 hack). Quick test: open `https://<your-domain>/cash-flow` directly — if it 404s but `/` works, it is the rewrite.
+2. **Supabase redirect URLs misconfigured.** The confirmation / password-reset email link must be allow-listed in Supabase → Authentication → URL Configuration, or GoTrue refuses with *Redirect URI not allowed* (which some mail clients render as a broken link page). Add the exact URLs from the Deployment section.
+3. **Lazy chunk gone after a deploy.** An open tab can hold references to hashed chunk files that a new deployment deleted; clicking into a page then fails to load it. The app now recovers by doing **one** safe full reload (see “Deploy-race chunk recovery” above) and otherwise shows the branded error screen. If a user still sees the browser’s own 404, ask them to hard-refresh once — that is the same recovery by hand.
+
+If you can reproduce it, note the exact URL, the visible text, and the hosting provider — those three determine which case it is.
+
+---
+
+## 12. What we would build next (prioritized)
 
 1. **Workspace invitations & roles** (owner/member) with email invites.
 2. **Invoice delivery**: shareable invoice link + PDF download; optional email via a server-side provider.
@@ -375,7 +415,7 @@ python3 scripts/pg_test_rig.py .
 
 ---
 
-## 12. Credits
+## 13. Credits
 
 - [React](https://react.dev), [Vite](https://vitejs.dev), [TypeScript](https://www.typescriptlang.org) — core stack (MIT).
 - [Tailwind CSS](https://tailwindcss.com) — styling system; the Floww palette/tokens are our own configuration of it (MIT).

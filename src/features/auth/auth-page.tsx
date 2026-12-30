@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { toast } from 'sonner';
 import { AlertCircle, MailCheck } from 'lucide-react';
@@ -35,12 +35,14 @@ export function AuthPage() {
   // Derived from provider state, not local state: a user who is signed in but has no
   // workspace must land here after sign-in OR a page reload, never on the sign-in form.
   const authedEmail = supabaseUser?.email ?? null;
-  const needsWorkspace = !loading && supabaseUser !== null && !ready;
+  const needsWorkspace = supabaseUser !== null && !ready;
 
   // While the stored Supabase session is being restored, a returning user would
   // otherwise watch the sign-in form flash for a moment before being routed in.
-  // A calm checking-session state prevents that flash entirely.
-  if (loading) {
+  // A calm checking-session state prevents that flash entirely. (Only while
+  // the user is UNKNOWN: a background token refresh of a known user must not
+  // flip the onboarding screen back into this skeleton.)
+  if (loading && !supabaseUser) {
     return (
       <AuthLayout>
         <div className="space-y-5" role="status" aria-live="polite">
@@ -62,6 +64,14 @@ export function AuthPage() {
   // blocked its access; this explains that state and nothing more.
   if (suspension) {
     return <SuspendedScreen />;
+  }
+
+  // Safety net against auth races: a user who is signed in AND has a workspace
+  // must never sit on the sign-in form (that is the "enter your password
+  // twice" bug). Whatever path landed them here — a redirect that raced the
+  // provider's resolution, a bookmarked /auth — route them into the app.
+  if (ready) {
+    return <Navigate to="/app" replace />;
   }
 
   const switchMode = (next: AuthMode) => {

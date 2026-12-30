@@ -62,8 +62,9 @@ export function LandingPage() {
 
   // Returning visitors go straight to their workspace — the landing page is
   // for people who do not have one yet. The splash (not a flash of this page)
-  // covers the session-restore moment.
-  if (loading) {
+  // covers the session-restore moment — but only while the user is UNKNOWN:
+  // a background token refresh of a known user must not flash the splash.
+  if (loading && !user) {
     return <RouteSplash label="Checking your session…" />;
   }
   if (suspension) {
