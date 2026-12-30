@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { toast } from 'sonner';
-import { Save, LogOut, Bell, Banknote, Package, Users, MessageSquareHeart, Keyboard } from 'lucide-react';
+import { Save, LogOut, Bell, Banknote, Package, Users, MessageSquareHeart, Keyboard, RotateCcw } from 'lucide-react';
 import type { CurrencyCode } from '@/types';
 import { useAppData } from '@/app/providers';
 import { useUpdateWorkspace, useWorkspace } from '@/hooks/useData';
@@ -54,7 +54,7 @@ function ShortcutKeys({ keys }: { keys: readonly string[] }) {
 export function SettingsPage() {
   usePageTitle('Settings');
   const navigate = useNavigate();
-  const { signOut, user } = useAppData();
+  const { signOut, user, demo, resetDemoData } = useAppData();
   const workspace = useWorkspace();
   const updateWorkspace = useUpdateWorkspace();
   const attention = useAttention();
@@ -133,11 +133,28 @@ export function SettingsPage() {
                 <p className="truncate text-sm font-bold text-ink">{user?.name ?? 'Owner'}</p>
                 <p className="truncate text-xs text-ink-faint">{user?.email}</p>
               </div>
-              <Chip tone="green" dot>
-                Signed in
-              </Chip>
+              {demo ? (
+                <Chip tone="amber" dot>
+                  Demo
+                </Chip>
+              ) : (
+                <Chip tone="green" dot>
+                  Signed in
+                </Chip>
+              )}
             </div>
-            <div className="flex justify-end">
+            {demo && (
+              <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
+                You are exploring the <strong>demo workspace</strong> — a sample business that lives only in this
+                browser. Nothing is sent to a server, and signing out returns you to the sign-in screen.
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              {demo && (
+                <Button variant="outline" onClick={() => resetDemoData()}>
+                  <RotateCcw className="h-4 w-4" aria-hidden /> Reset demo data
+                </Button>
+              )}
               <Button variant="soft-danger" onClick={() => setSignOutOpen(true)}>
                 <LogOut className="h-4 w-4" aria-hidden /> Sign out
               </Button>
@@ -216,9 +233,13 @@ export function SettingsPage() {
       <ConfirmDialog
         open={signOutOpen}
         onClose={() => setSignOutOpen(false)}
-        title="Sign out?"
-        message="You will be returned to the sign-in page."
-        confirmLabel="Sign out"
+        title={demo ? 'Leave the demo?' : 'Sign out?'}
+        message={
+          demo
+            ? 'You will leave the demo workspace and return to the sign-in page. Your demo edits stay in this browser until you reset them.'
+            : 'You will be returned to the sign-in page.'
+        }
+        confirmLabel={demo ? 'Leave demo' : 'Sign out'}
         onConfirm={async () => {
           await signOut();
           navigate('/auth');

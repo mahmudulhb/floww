@@ -97,13 +97,22 @@ Every number shown in the app is **calculated from actual records** (invoices, p
 *Example:* “I paid three days ago but my order still has not arrived.” → flagged Delivery / High priority, with matched rules shown, and an apologetic draft that asks for the order number.
 
 ### Settings & auth (`/settings`, `/auth`)
-Settings holds workspace preferences (name, currency, negative-stock policy), an **Account card** (who is signed in), **Notification preferences** (mute any of the four areas — Money, Stock, Sales, Customers — from every notification surface), a **keyboard shortcut reference**, and an **About panel** linking to all five modules. The auth page is deliberately minimal: one centered card (logo, heading, email + password, one button) with a "Checking your session…" state while a stored session is restored, inline error banners, a **"Forgot password?" flow** (reset email → one-time link → `/auth/reset` set-new-password page), and a sign-out escape hatch on the create-workspace step.
+Settings holds workspace preferences (name, currency, negative-stock policy), an **Account card** (who is signed in; in demo mode: an amber demo notice and a **Reset demo data** action), **Notification preferences** (mute any of the four areas — Money, Stock, Sales, Customers — from every notification surface), a **keyboard shortcut reference**, and an **About panel** linking to all five modules. The auth page is deliberately minimal: one centered card (logo, heading, email + password, one button) with a "Checking your session…" state while a stored session is restored, inline error banners, a **"Forgot password?" flow** (reset email → one-time link → `/auth/reset` set-new-password page), a sign-out escape hatch on the create-workspace step, and a **"Just looking? Explore the demo workspace"** link under the form for account-free access.
 
 ### Public legal pages (`/terms`, `/privacy`)
 Terms of Use and Privacy Policy are standalone public pages, linked from the sign-up card (and the auth footer) so every user can read them **before** creating an account. They state plainly what is prohibited (illegal activity, fraud, abuse, attempts to bypass security), what administrators can see (account metadata — never business records; impersonation is not a feature), when accounts are suspended (rule-breaking, always with a recorded reason and an appeal path), and a report email. The contact addresses are **placeholders on the reserved `.example` domain** (`report-abuse@floww.example`, `privacy@floww.example`) — replace them in `src/lib/config.ts` before launch.
 
+### Demo mode (judges/reviewers — no account needed)
+One click on **Try the demo** (landing hero, landing header, the auth page's "Just looking?" link, or the "backend not configured" screen) opens a fully working sample workspace in the browser — **no email, no password, no backend**:
+
+- The complete `DemoDataClient` (same `DataClient` interface as Supabase) with the internally-consistent **Nokshi Craft House** seed — invoices, payments, stock, leads, complaints, activity.
+- Purely client-side: nothing is sent to any server, no Supabase account or key is involved, and it works even when the app is built without env vars.
+- Edits persist in `localStorage`; **Settings → Account → Reset demo data** restores the seed.
+- The session lives in `sessionStorage` (survives reloads, ends with the tab). Sign out leaves the demo and returns to the sign-in screen.
+- **Honest labelling everywhere**: an amber **DEMO** badge in the sidebar, a demo notice + amber chip in Settings, and demo mode never exposes a Supabase user (the admin panel is unreachable in demo).
+
 ### Public landing page (`/`)
-A minimal, calm first screen for visitors who do not have an account yet: the Floww promise ("Know what needs your attention"), the five modules at a glance with one-line explanations, an honest-by-design note, and two ways in — **Sign in** and **Get started** (which deep-links to `/auth?mode=signup` so a new visitor lands directly on the create-account form). Returning users never see it: while the stored session restores they get the branded splash, and a signed-in user is redirected straight to `/app` (or to workspace onboarding if they still need to name one). Signed out, the same URL stays on the landing page instead of bouncing to the sign-in form.
+A minimal, calm first screen for visitors who do not have an account yet: a **full-screen hero** ("Know what needs your attention" + the Floww promise) with a **minimal background animation** — two slow-drifting soft color washes behind the radially-faded vertical hairline grid (CSS-only, GPU-cheap, and disabled entirely for `prefers-reduced-motion` users), plus a one-time staggered rise-in of the hero content. A second **full-screen section** shows the five modules at a glance with one-line explanations and the honest-by-design note. Three ways in: **Get started** (deep-links to `/auth?mode=signup`), **Sign in**, and **Try the demo** (see Demo mode above — the header carries a compact **Demo** button too). Returning users never see it: while the stored session restores they get the branded splash, and a signed-in user is redirected straight to `/app` (or to workspace onboarding if they still need to name one). Signed out, the same URL stays on the landing page instead of bouncing to the sign-in form.
 
 ### The command center (`/app`)
 Five clickable summary cards (outstanding, overdue, stock to reorder, leads to contact, open complaints) that deep-link into filtered module views — with a live split for leads (overdue vs due today) and whole-taka stat values so money is never truncated; four **quick actions** (new invoice, restock, new lead, reply inbox); a **prioritized Attention required list** (overdue invoices → out-of-stock → low stock → follow-ups → high/urgent complaints) with kind badges (Overdue / Out of stock / Low stock / Follow-up / Complaint) and a direct action per row; an **Invoiced vs collected chart** (from dated records only — an honest empty state when there is not enough data) with this-month chips (invoiced, collected, collection rate); invoice status breakdown, inventory health, latest invoices and a **recent activity feed** with per-type icons (invoice created/paid, stock adjusted, lead stage changed, interaction logged, complaint created/resolved, scenario saved).
@@ -145,7 +154,7 @@ The invoice panel's **Print** opens an **A4 print preview** of a standalone invo
 Routes: `/` landing page · `/app` overview · `/cash-flow` · `/inventory` · `/pricing` · `/sales` · `/customers` · `/notifications` · `/settings` · `/admin` · `/auth` · `/auth/reset` · `/terms` · `/privacy`.
 
 ### Production polish
-- **No demo fallback** — Supabase env vars are required; a missing backend shows a branded setup screen with exact instructions, never sample data.
+- **Explicit demo mode, never a silent fallback** — production (Supabase) data is the only thing real accounts see; the demo is a separate, clearly-labelled client-side workspace that judges/reviewers enter deliberately (see Demo mode). A missing backend no longer blanks the site: the landing page renders and the auth surfaces show the honest "Floww needs a backend" setup screen — both with a demo entry — instead of pretending sample data is production data.
 - **Custom 404** — unknown URLs show a branded "This page doesn't exist" page with a way back (works signed in or signed out); unit tested.
 - **Route-level error element** — any error thrown while rendering a route (including a lazy chunk that fails to load after a new deployment) shows a branded, retryable screen instead of React Router's raw error dump; unit tested.
 - **Deploy-race chunk recovery** — every page is a lazy chunk; when a new deployment invalidates the chunk an open tab references, the app performs exactly ONE safe full page reload (guarded by `sessionStorage`, so a genuinely broken build can never loop the browser) and only then falls back to the error screen; unit tested.
@@ -198,7 +207,7 @@ admins, user_suspensions, admin_audit_log
 - **Admin audit log** (`admin_audit_log`): records admin, target user, action, reason and time for every suspension/unsuspension. Written **only** by the Edge Function (no client insert policy exists), readable **only** by admins.
 - **Supabase Auth** (email/password) for real accounts; sign-up → create-workspace onboarding; password reset via emailed one-time links. Only the **anon key** is used client-side. The service-role key (and any AI key) must never appear in `VITE_*` variables.
 - Paid/partial/overdue statuses and stock levels are **derived, not stored**, so they can never contradict the underlying records.
-- **No demo fallback**: Supabase is a hard requirement. If the env vars are missing, the app shows a branded “Floww needs a backend” setup screen with exact instructions — it never silently replaces your production data with sample records.
+- **Demo mode is explicit and isolated**: Supabase remains a hard requirement for real accounts. If the env vars are missing, real sign-in is impossible and the auth surfaces show the branded “Floww needs a backend” setup screen with exact instructions — plus a demo entry so the product can still be explored. Demo mode (separate client-side workspace, clearly badged) never coexists with a real session: entering it drops the query cache and remounts the tree, so demo and production data can never mix in one view.
 
 Migrations, in the order they must be applied:
 
@@ -229,8 +238,10 @@ Both are required. If either is missing → the app shows the **setup screen** (
 # 1. Install
 npm install
 
-# 2. Configure Supabase (required)
+# 2. Configure Supabase (required for real accounts — NOT required for the demo)
 cp .env.example .env          # then fill in VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
+#    No backend at hand? Skip this step: `npm run dev` still starts, the landing
+#    page and the demo workspace work fully (the demo is client-side only).
 
 # 3. Supabase setup
 #    - Create a project at supabase.com
@@ -312,6 +323,8 @@ A suspended user sees an honest full-screen notice with the recorded reason and 
 - **Auth deep-link behaviour depends on Supabase URL configuration** — the app handles the session exchange, but the Site URL / redirect allow-list must match the deployment (see Deployment and Troubleshooting). A misconfigured allow-list surfaces as an error from Supabase, not as an app bug.
 - **The deployed chunk-reload guard is per browser session** — after a deploy, each open tab recovers once on its next in-app navigation; a tab sitting on an already-loaded page keeps working until it navigates. A genuinely broken build still shows the branded error screen (by design, no infinite reload loop).
 - **Sign-out is client-initiated** — a suspended user’s open tab learns about the suspension on its next auth event or reload; the database itself cuts off data access immediately (RLS), so this only affects the UI, not data safety.
+- **Demo mode is per-browser, single-user** — demo data lives in that browser's `localStorage` (shared by design with nothing and no one; a second demo visitor on the same machine sees the same demo data). It has no locking, no sync and no history beyond the activity log — deliberately out of scope for a judging aid.
+- **The demo seed is not refreshed automatically** — dates in the seed are relative to when it is (re)built, so a long-lived demo workspace can drift from "today"; use Settings → Reset demo data for a fresh, current seed.
 
 ---
 
@@ -321,11 +334,11 @@ A suspended user sees an honest full-screen notice with the recorded reason and 
 npm test
 ```
 
-266 unit tests across 24 files verify the rules behind all five problems — plus the data
+271 unit tests across 25 files verify the rules behind all five problems — plus the data
 clients in `tests/data-clients.test.ts` (which pin the exact request payloads sent to
 Supabase), the app-shell components (error boundary, 404, route error element, deploy-race
-chunk recovery, page titles), and the admin/legal/auth surfaces including the sign-in race
-regressions:
+chunk recovery, page titles), the admin/legal/auth surfaces including the sign-in race
+regressions, and the end-to-end demo-mode suite:
 
 | Problem | Concrete test examples |
 |---|---|
@@ -337,6 +350,7 @@ regressions:
 | **Admin & suspension** | summary counts (incl. suspended); suspension reason validation (required, ≤500 chars); `suspensionBlockedReason` — never self, never admins, never twice; the admin page renders suspend/unsuspend with the required-reason dialog and **no impersonation**; the Edge Function's static security guarantees (admin re-verification, auth ban, token revocation, audit write, no `generateLink`); migration `0006`'s enforcement statements are pinned so a later edit cannot silently drop them |
 | **Invoice ↔ stock** | `invoiceStockDeltas` — net change per product when a sent invoice is created, edited (reduce → stock returns) or a line is removed; `validateInvoiceStock` — product named with exact shortage, fractional kg, duplicate lines summed, sent-edit judged on the NET change only, negative-stock policy short-circuit; migration `0007`'s product-workspace guard and `sale` reason are pinned |
 | **Auth & legal** | the reset page: short/mismatched passwords rejected before the server, successful update ends the recovery session, expired links are reported honestly, suspended accounts are refused; the Terms/Privacy pages state prohibited use, admin visibility, suspension policy and the report address; the sign-up card links both; **the sign-in race regressions** — a just-signed-in user is never bounced back to an empty sign-in form, a stale auth resolution can never resurrect a signed-out user, and a new sign-up always lands on workspace onboarding and then `/app`; the router error element and the one-safe-reload chunk recovery are exercised end-to-end |
+| **Demo mode** | the full app tree with Supabase deliberately UNCONFIGURED: "Try the demo" enters the seeded workspace (`/app`, Nokshi Craft House, DEMO badge); sign-out leaves the demo back to the signed-out surface; the unconfigured auth screen offers a working demo entry; a remount (reload) restores the session; no Supabase user is ever exposed in demo (no admin entry) |
 | **Cross-cutting** | the seed fixture is internally consistent (payments ≤ totals; every required status present); attention engine derives all four alert kinds; grouped global search finds records |
 | **Notifications & print** | severity split puts only overdue invoices / stock-outs in "Critical"; snooze map honors multi-day durations; "Done" dismissals carry a state signature — a changed balance/stock/follow-up re-alerts, an unchanged one stays hidden; amount-in-words covers poisha/cents, lakh/crore (BDT/INR) and billion/million (USD/EUR/GBP) scales |
 

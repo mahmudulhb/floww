@@ -1,13 +1,14 @@
-import { Database, ExternalLink } from 'lucide-react';
+import { Database, ExternalLink, PlayCircle } from 'lucide-react';
 import { FlowwLogo } from '@/components/layout/logo';
+import { Button } from '@/components/ui/button';
 
 /**
- * Shown when the app is built without Supabase env vars. Floww does not fall
- * back to a demo mode in production — a missing backend must be loud, not
- * silently replaced with sample data. This screen tells the operator exactly
- * what to set and where.
+ * Shown when the app is built without Supabase env vars. A missing backend
+ * must be loud, not silently ignored — this screen tells the operator exactly
+ * what to set and where. Reviewers can still explore the product through the
+ * client-side demo workspace (no backend needed) via the provided action.
  */
-export function ConfigRequiredScreen() {
+export function ConfigRequiredScreen({ onTryDemo }: { onTryDemo?: () => void }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <div className="w-full max-w-lg">
@@ -42,6 +43,18 @@ VITE_SUPABASE_ANON_KEY=<your-anon-key>`}
               protected by Row Level Security.
             </p>
           </div>
+
+          {onTryDemo && (
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="text-sm text-ink-soft">
+                Just exploring? You can open the <span className="font-semibold text-ink">demo workspace</span> right
+                now — it runs entirely in your browser with sample data, no account or backend needed.
+              </p>
+              <Button onClick={onTryDemo} size="lg" className="mt-3 w-full">
+                <PlayCircle className="h-4 w-4" aria-hidden /> Try the demo
+              </Button>
+            </div>
+          )}
 
           <a
             href="https://supabase.com/docs/guides/getting-started"

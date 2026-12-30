@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { AlertCircle, MailCheck } from 'lucide-react';
 import { useAppData } from '@/app/providers';
 import { getSupabaseClient } from '@/lib/supabase/client';
+import { ConfigRequiredScreen } from '@/components/app/config-required-screen';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, Skeleton } from '@/components/ui/primitives';
 import { Field, Input, PasswordInput } from '@/components/ui/inputs';
@@ -24,7 +25,7 @@ export function AuthPage() {
   // The landing page's "Get started" links to /auth?mode=signup so a new visitor
   // lands directly on the create-account form instead of toggling once more.
   const [searchParams] = useSearchParams();
-  const { createWorkspace, refreshWorkspace, signOut, supabaseUser, loading, ready, suspension } = useAppData();
+  const { createWorkspace, refreshWorkspace, signOut, supabaseUser, loading, ready, suspension, demo, configMissing, startDemo } = useAppData();
   const [mode, setMode] = useState<AuthMode>(searchParams.get('mode') === 'signup' ? 'signup' : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,6 +73,19 @@ export function AuthPage() {
   // provider's resolution, a bookmarked /auth — route them into the app.
   if (ready) {
     return <Navigate to="/app" replace />;
+  }
+
+  // No backend configured: the honest operator screen (with a demo entry) —
+  // the sign-in form would only produce a configuration error anyway.
+  if (configMissing) {
+    return (
+      <ConfigRequiredScreen
+        onTryDemo={() => {
+          startDemo();
+          navigate('/app');
+        }}
+      />
+    );
   }
 
   const switchMode = (next: AuthMode) => {
@@ -305,6 +319,23 @@ export function AuthPage() {
               {mode === 'signup' ? 'Sign in' : 'Create an account'}
             </button>
           </p>
+
+          {/* Just exploring? The demo is the no-account way in. */}
+          {!demo && (
+            <p className="border-t border-line pt-4 text-center text-xs text-ink-faint">
+              Just looking?{' '}
+              <button
+                type="button"
+                className="font-bold text-brand-600 transition-colors hover:text-brand-700"
+                onClick={() => {
+                  startDemo();
+                  navigate('/app');
+                }}
+              >
+                Explore the demo workspace →
+              </button>
+            </p>
+          )}
         </form>
       )}
     </AuthLayout>

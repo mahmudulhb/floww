@@ -4,8 +4,6 @@ import { Toaster } from 'sonner';
 import { AppDataProvider } from './providers';
 import { router } from './router';
 import { ErrorBoundary } from '@/components/app/error-boundary';
-import { ConfigRequiredScreen } from '@/components/app/config-required-screen';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,17 +15,14 @@ const queryClient = new QueryClient({
   },
 });
 
+/**
+ * NOTE: there is deliberately NO config gate here. A missing backend no longer
+ * blanks the whole site: the landing page renders, and the auth surfaces show
+ * the honest "Floww needs a backend" screen — both offering the client-side
+ * demo workspace so the product can be explored without any setup. The
+ * provider guards every Supabase call behind isSupabaseConfigured.
+ */
 export function App() {
-  // No demo fallback: without a backend the app is honestly "not configured".
-  // This gate keeps every data-layer call behind a guaranteed-configured client.
-  if (!isSupabaseConfigured) {
-    return (
-      <ErrorBoundary>
-        <ConfigRequiredScreen />
-      </ErrorBoundary>
-    );
-  }
-
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>

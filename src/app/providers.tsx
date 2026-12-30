@@ -1,19 +1,31 @@
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DataClient, SessionUser } from '@/types';
 import { SupabaseDataClient, fetchMyWorkspaceId, fetchMySuspension, createWorkspaceWithMembership } from '@/services/supabase/supabaseDataClient';
-import { getSupabaseClient } from '@/lib/supabase/client';
+import { DemoDataClient } from '@/services/demo/demoClient';
+import { buildDemoSeed } from '@/services/demo/seed';
+import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { resetDoneStore, resetSnoozeStore } from '@/hooks/useAttention';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 /**
  * App-wide data context: Supabase auth + workspace membership + persistence
- * behind RLS. The provider only mounts when Supabase is configured (App.tsx
- * gates on the env vars and renders the setup screen otherwise), so there is
- * no demo fallback anywhere in the product.
+ * behind RLS — plus an explicit, clearly-labelled DEMO mode.
+ *
+ * Demo mode exists for one audience: judges/reviewers who need to explore the
+ * product without creating an account. It is a purely client-side workspace
+ * (the DemoDataClient seeded with sample data, persisted to localStorage) —
+ * it never authenticates, never touches Supabase and never sees or writes a
+ * single real row. Every surface in demo mode shows a DEMO badge; signing out
+ * of it returns to the normal signed-out state.
  */
 
-export type DataMode = 'supabase';
+export type DataMode = 'supabase' | 'demo';
+
+/** sessionStorage flag keeping a demo session across reloads (per tab). */
+const DEMO_SESSION_KEY = 'floww.demo.session.v1';
+
+const DEMO_USER: SessionUser = { id: 'demo-owner', email: 'demo@floww.app', name: 'Demo' };
 
 /** The signed-in user's own suspension row (owner-readable via RLS), if any. */
 export interface AccountSuspension {
@@ -24,7 +36,7 @@ export interface AccountSuspension {
 interface AppData {
   mode: DataMode;
   client: DataClient;
-  /** true once the user is signed in AND has a workspace */
+  /** true once the user is signed in AND has a workspace (always true in demo mode) */
   ready: boolean;
   user: SessionUser | null;
   supabaseUser: User | null;
@@ -32,6 +44,14 @@ interface AppData {
   error: string | null;
   /** Non-null when the signed-in account is suspended — every surface must show the suspension notice. */
   suspension: AccountSuspension | null;
+  /** True while exploring the client-side demo workspace (no account, no backend). */
+  demo: boolean;
+  /** True when Supabase env vars are missing — real sign-in is impossible, demo still works. */
+  configMissing: boolean;
+  /** Enter the demo workspace (no account needed — judges/reviewers). */
+  startDemo: () => void;
+  /** Restore the seeded demo data (discards demo edits). */
+  resetDemoData: () => void;
   signOut: () => Promise<void>;
   createWorkspace: (name: string) => Promise<void>;
   refreshWorkspace: () => Promise<void>;
@@ -60,13 +80,47 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Demo mode: a client-side workspace for judges/reviewers. Persisted in
+  // sessionStorage (per tab, survives reloads, ends with the tab).
+  const [demo, setDemo] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(DEMO_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [demoClient, setDemoClient] = useState<DemoDataClient | null>(() => (demo ? new DemoDataClient() : null));
+  const startDemo = useCallback(() => {
+    try {
+      window.sessionStorage.setItem(DEMO_SESSION_KEY, '1');
+    } catch {
+      // storage unavailable — demo still works for this page lifetime
+    }
+    setDemoClient((c) => c ?? new DemoDataClient());
+    setDemo(true);
+  }, []);
+  const exitDemo = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    setDemo(false);
+  }, []);
+  const resetDemoData = useCallback(() => {
+    if (!demo) return;
+    queryClient.clear();
+    setDemoClient(new DemoDataClient(buildDemoSeed()));
+  }, [demo, queryClient]);
+
   // Cached records belong to one account. WHEN the signed-in user changes
-  // (sign-in, sign-out, account switch) the whole cache is dropped and the page tree is
-  // remounted (see `scopeKey` below), so a shared browser can never show one
-  // workspace's data to another account. Nothing happens on the first mount —
-  // clearing the cache while the first queries are still subscribing would leave
-  // them waiting forever.
-  const signedInUserId = supabaseUser?.id ?? null;
+  // (sign-in, sign-out, account switch, entering/leaving demo) the whole cache
+  // is dropped and the page tree is remounted (see `scopeKey` below), so a
+  // shared browser can never show one workspace's data to another account —
+  // and demo data can never mix with a real account's. Nothing happens on the
+  // first mount — clearing the cache while the first queries are still
+  // subscribing would leave them waiting forever.
+  const signedInUserId = demo ? DEMO_USER.id : (supabaseUser?.id ?? null);
   const previousUserIdRef = useRef<string | null>(signedInUserId);
   const [scopeKey, setScopeKey] = useState<string | null>(signedInUserId);
   useEffect(() => {
@@ -82,6 +136,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [queryClient, signedInUserId]);
 
   useEffect(() => {
+    // Without Supabase env vars real auth is impossible — but the demo
+    // workspace still works (it never talks to a server). The auth surfaces
+    // show the honest "backend not configured" screen with a demo entry.
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     const sb: SupabaseClient = getSupabaseClient();
     let cancelled = false;
     // Sequence guard: auth events (INITIAL_SESSION, SIGNED_IN, SIGNED_OUT,
@@ -135,27 +196,41 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const signedInEmail = supabaseUser?.email ?? 'Owner';
   const client = useMemo<DataClient>(
     () =>
-      workspaceId && signedInUserId
-        ? new SupabaseDataClient(workspaceId, signedInEmail)
-        : NO_WORKSPACE_CLIENT,
-    [workspaceId, signedInUserId, signedInEmail],
+      demo
+        ? (demoClient ?? new DemoDataClient())
+        : workspaceId && signedInUserId
+          ? new SupabaseDataClient(workspaceId, signedInEmail)
+          : NO_WORKSPACE_CLIENT,
+    [demo, demoClient, workspaceId, signedInUserId, signedInEmail],
   );
 
   const user: SessionUser | null = useMemo(() => {
+    if (demo) return DEMO_USER;
     if (!supabaseUser) return null;
     return { id: supabaseUser.id, email: supabaseUser.email ?? '', name: supabaseUser.email?.split('@')[0] ?? null };
-  }, [supabaseUser]);
+  }, [demo, supabaseUser]);
 
   const value = useMemo<AppData>(() => ({
-    mode: 'supabase',
+    mode: demo ? 'demo' : 'supabase',
     client,
-    ready: Boolean(supabaseUser && workspaceId),
+    ready: demo ? true : Boolean(supabaseUser && workspaceId),
     user,
-    supabaseUser,
-    loading,
-    error,
-    suspension,
+    // In demo mode there is no Supabase user by definition — exposing a real
+    // one here would let demo surfaces (e.g. the admin check) leak account state.
+    supabaseUser: demo ? null : supabaseUser,
+    loading: demo ? false : loading,
+    error: demo ? null : error,
+    suspension: demo ? null : suspension,
+    demo,
+    configMissing: !isSupabaseConfigured,
+    startDemo,
+    resetDemoData,
     signOut: async () => {
+      if (demo) {
+        exitDemo();
+        return;
+      }
+      if (!isSupabaseConfigured) return;
       await getSupabaseClient().auth.signOut();
       setSupabaseUser(null);
       setWorkspaceId(null);
@@ -167,9 +242,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     },
     refreshWorkspace: async () => {
+      if (demo) return;
       setWorkspaceId(await fetchMyWorkspaceId());
     },
-  }), [client, user, supabaseUser, loading, error, suspension, workspaceId]);
+  }), [client, user, supabaseUser, loading, error, suspension, workspaceId, demo, demoClient, startDemo, exitDemo, resetDemoData]);
 
   // key={scopeKey}: a different account gets a fresh component tree with fresh queries.
   return (

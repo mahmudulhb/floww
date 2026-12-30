@@ -1,9 +1,10 @@
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Banknote,
   Boxes,
   Calculator,
   HeartHandshake,
+  PlayCircle,
   ShieldCheck,
   UserRoundCheck,
 } from 'lucide-react';
@@ -58,7 +59,8 @@ const MODULES = [
 
 export function LandingPage() {
   usePageTitle('Welcome');
-  const { user, ready, loading, suspension } = useAppData();
+  const { user, ready, loading, suspension, startDemo } = useAppData();
+  const navigate = useNavigate();
 
   // Returning visitors go straight to their workspace — the landing page is
   // for people who do not have one yet. The splash (not a flash of this page)
@@ -74,13 +76,25 @@ export function LandingPage() {
     return <Navigate to={ready ? '/app' : '/auth'} replace />;
   }
 
+  const enterDemo = () => {
+    startDemo();
+    navigate('/app');
+  };
+
   return (
     <div className="min-h-screen bg-white text-ink">
-      {/* Hairline header: logo left, the two ways in right. */}
+      {/* Hairline header: logo left, the ways in right. */}
       <header className="sticky top-0 z-10 border-b border-line bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
           <FlowwLogo />
           <nav className="flex items-center gap-4" aria-label="Account">
+            <button
+              type="button"
+              onClick={enterDemo}
+              className="text-sm font-medium text-ink-soft transition-colors hover:text-ink"
+            >
+              Demo
+            </button>
             <Link
               to="/auth"
               className="text-sm font-medium text-ink-soft transition-colors hover:text-ink"
@@ -98,12 +112,13 @@ export function LandingPage() {
       </header>
 
       <main>
-        {/* Hero — two-tone headline, mono eyebrow, faint vertical hairlines
-            fading out radially (the one bit of texture on the page). */}
-        <section className="relative overflow-hidden border-b border-line">
+        {/* Hero — full screen: two-tone headline, mono eyebrow, faint vertical
+            hairlines fading out radially, and two slow-drifting color washes
+            (the only motion on the page, disabled for reduced-motion users). */}
+        <section className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden border-b border-line">
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0"
+            className="animate-grid-pan pointer-events-none absolute inset-0"
             style={{
               backgroundImage: 'linear-gradient(to right, #EDF1ED 1px, transparent 1px)',
               backgroundSize: '88px 100%',
@@ -113,37 +128,50 @@ export function LandingPage() {
                 'radial-gradient(ellipse 70% 70% at 50% 35%, black 25%, transparent 72%)',
             }}
           />
-          <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-20 pt-20 text-center sm:px-6 sm:pb-28 sm:pt-28">
-            <p className="font-mono text-xs font-medium uppercase tracking-widest text-brand-600">
+          <div
+            aria-hidden
+            className="animate-drift-a pointer-events-none absolute -left-40 top-1/4 h-[420px] w-[420px] rounded-full bg-brand-100/60 blur-3xl"
+          />
+          <div
+            aria-hidden
+            className="animate-drift-b pointer-events-none absolute -right-40 bottom-1/4 h-[460px] w-[460px] rounded-full bg-amber-50/70 blur-3xl"
+          />
+          <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center px-4 py-16 text-center sm:px-6">
+            <p className="animate-rise font-mono text-xs font-medium uppercase tracking-widest text-brand-600 [animation-delay:0ms]">
               Grow in a Flow
             </p>
-            <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tighter text-ink sm:text-5xl lg:text-6xl">
+            <h1 className="animate-rise mt-5 max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tighter text-ink [animation-delay:90ms] sm:text-5xl lg:text-6xl">
               Know what needs your attention.
               <span className="block text-ink-faint">Take action before it becomes a problem.</span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
+            <p className="animate-rise mt-6 max-w-xl text-base leading-relaxed text-ink-soft [animation-delay:180ms] sm:text-lg">
               Cash flow, inventory, pricing, sales and customer care — one calm workspace
               for your whole small business.
             </p>
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+            <div className="animate-rise mt-9 flex flex-wrap items-center justify-center gap-3 [animation-delay:270ms]">
               <Link
                 to="/auth?mode=signup"
                 className="inline-flex h-10 items-center rounded-md bg-brand-500 px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-600"
               >
                 Get started
               </Link>
-              <Link
-                to="/auth"
-                className="inline-flex h-10 items-center rounded-md border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:border-ink-faint/60 hover:bg-canvas"
+              <button
+                type="button"
+                onClick={enterDemo}
+                className="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:border-ink-faint/60 hover:bg-canvas"
               >
-                Sign in
-              </Link>
+                <PlayCircle className="h-4 w-4 text-brand-600" aria-hidden />
+                Try the demo
+              </button>
             </div>
+            <p className="animate-rise mt-4 text-xs text-ink-faint [animation-delay:360ms]">
+              The demo opens a sample workspace in your browser — no account, no email, no password.
+            </p>
           </div>
         </section>
 
-        {/* The five modules — one hairline grid, divided by gaps, not cards. */}
-        <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+        {/* The five modules — full screen: one hairline grid, divided by gaps, not cards. */}
+        <section className="mx-auto flex min-h-[calc(100svh-4rem)] w-full max-w-6xl flex-col justify-center px-4 py-16 sm:px-6 sm:py-24">
           <div className="text-center">
             <p className="font-mono text-xs font-medium uppercase tracking-widest text-ink-faint">
               What&rsquo;s inside

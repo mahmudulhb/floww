@@ -21,6 +21,10 @@ const appData = {
   loading: false,
   error: null,
   suspension: null,
+  demo: false,
+  configMissing: false,
+  startDemo: vi.fn(),
+  resetDemoData: vi.fn(),
   signOut: vi.fn().mockResolvedValue(undefined),
   createWorkspace: vi.fn().mockResolvedValue(undefined),
   refreshWorkspace: vi.fn().mockResolvedValue(undefined),
@@ -75,7 +79,10 @@ describe('LandingPage (signed out)', () => {
     for (const link of signup) {
       expect(link).toHaveAttribute('href', '/auth?mode=signup');
     }
-    expect(screen.getAllByRole('link', { name: 'Sign in' }).length).toBeGreaterThanOrEqual(2);
+    // Header carries the sign-in link; the hero's secondary CTA is the demo.
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth');
+    expect(screen.getByRole('button', { name: /try the demo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Demo' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
   });

@@ -19,6 +19,7 @@ import { todayISO } from '@/lib/date';
 import { useComplaints, useInvoices, useLeads, useProducts } from '@/hooks/useData';
 import { useAttention } from '@/hooks/useAttention';
 import { useIsAdmin } from '@/hooks/useAdmin';
+import { useAppData } from '@/app/providers';
 import { cn } from '@/lib/utils';
 import { FlowwLogo } from './logo';
 
@@ -197,6 +198,7 @@ export function Sidebar({
   onCloseMobile: () => void;
   userMenu?: React.ReactNode;
 }) {
+  const { demo } = useAppData();
   return (
     <>
       {/* Mobile drawer */}
@@ -228,7 +230,17 @@ export function Sidebar({
         </div>
 
         <div className="mx-3 mt-4 rounded-lg border border-line bg-canvas/70 px-3 py-2.5">
-          <p className="text-2xs font-bold uppercase tracking-widest text-ink-faint">Workspace</p>
+          <p className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-ink-faint">
+            Workspace
+            {demo && (
+              <span
+                className="rounded bg-amber-100 px-1.5 py-px text-[9px] font-extrabold tracking-normal text-amber-700"
+                title="Client-side sample workspace — nothing is sent to a server"
+              >
+                DEMO
+              </span>
+            )}
+          </p>
           <p className="mt-0.5 truncate text-sm font-bold text-ink" title={workspaceName}>
             {workspaceName}
           </p>
