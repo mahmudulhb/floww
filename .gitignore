@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment (never commit real keys)
+.env
+.env.local
+.env.*.local
+
+# Supabase CLI local state (linked project ref, cached versions)
+supabase/.temp/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+
+# Sandbox-specific
+skills/
+db/
+*.tsbuildinfo
+
+# Python (verification rig)
+__pycache__/

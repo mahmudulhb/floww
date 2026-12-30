@@ -1,0 +1,17 @@
+{
+  "name": "Floww — Grow in a Flow",
+  "short_name": "Floww",
+  "description": "A calm business command center for small businesses: cash flow, inventory, pricing, sales and customer care in one place.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F8F6",
+  "theme_color": "#218653",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
