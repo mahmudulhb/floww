@@ -1,0 +1,3 @@
+#  Netlify SPA fallback: serve index.html for every path so deep links like
+#  /cash-flow or /auth/reset work on a full page load (the router takes over).
+/*    /index.html    200

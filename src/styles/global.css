@@ -1,0 +1,311 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  * {
+    @apply border-line;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500/60 ring-offset-1 ring-offset-surface;
+  }
+  ::selection {
+    @apply bg-brand-100;
+  }
+}
+
+@layer components {
+  .floww-card {
+    @apply rounded-xl border border-line bg-surface shadow-soft;
+  }
+  .floww-input {
+    @apply block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink shadow-[inset_0_1px_1px_rgb(23_33_27/0.03)] placeholder:text-ink-faint focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-ink-faint;
+  }
+  .floww-label {
+    @apply mb-1.5 block text-2xs font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .floww-th {
+    @apply px-3 py-2.5 text-left text-2xs font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .floww-td {
+    @apply px-3 py-2.5 text-sm text-ink;
+  }
+  .floww-table-row {
+    @apply border-t border-line transition-colors hover:bg-brand-50/40;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
+
+/* Accessibility: users who ask the OS for reduced motion get an instant, calm
+ * interface — entry animations, panel transitions and toasts render at their
+ * end state instead of animating. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Invoice print document (.inv-sheet)
+ *
+ * The printed invoice is a standalone A4 document (invoice-print-document.tsx),
+ * rendered into a hidden portal straight under <body>. On screen it never
+ * shows; when printing, the stylesheet hides the whole app and every portaled
+ * dialog ([role='presentation']) and shows only the document.
+ * -------------------------------------------------------------------------- */
+
+.invoice-print-doc {
+  display: none;
+}
+
+.inv-sheet {
+  /* Screen preview look: a white A4-ish page on the gray canvas. */
+  width: 100%;
+  max-width: 210mm;
+  margin: 0 auto;
+  background: #fff;
+  color: #16181d;
+  padding: 14mm 13mm;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  box-shadow: 0 10px 32px rgb(16 24 40 / 0.14);
+  border-radius: 2px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.inv-label {
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin: 0 0 3px;
+}
+
+/* Letterhead */
+.inv-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #16181d;
+}
+.inv-head-left { min-width: 0; }
+.inv-business {
+  font-size: 17pt;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: #16181d;
+}
+.inv-head-right { text-align: right; flex-shrink: 0; }
+.inv-title {
+  font-size: 15pt;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  margin: 0;
+  color: #16181d;
+}
+.inv-number {
+  margin: 2px 0 6px;
+  font-size: 10.5pt;
+  font-weight: 600;
+  color: #374151;
+}
+.inv-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.inv-badge-gray { border-color: #9ca3af; color: #4b5563; background: #f3f4f6; }
+.inv-badge-amber { border-color: #d97706; color: #92400e; background: #fef3c7; }
+.inv-badge-green { border-color: #15803d; color: #14532d; background: #dcfce7; }
+.inv-badge-red { border-color: #b91c1c; color: #7f1d1d; background: #fee2e2; }
+
+/* Meta row: billed to + dates + balance */
+.inv-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 0;
+}
+.inv-to-name { font-size: 11pt; font-weight: 700; margin: 0 0 1px; }
+.inv-to-line { font-size: 9.5pt; color: #4b5563; margin: 0; }
+.inv-meta-right { flex-shrink: 0; min-width: 150px; }
+.inv-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
+}
+.inv-meta-value { font-weight: 600; }
+.inv-meta-balance { border-top: 1px solid #d1d5db; margin-top: 6px; padding-top: 6px; }
+.inv-balance { font-size: 12.5pt; font-weight: 800; color: #b91c1c; }
+.inv-balance-paid { color: #15803d; }
+
+/* Items table */
+.inv-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+.inv-th {
+  background: #f3f4f6;
+  border-bottom: 1.5px solid #16181d;
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #374151;
+  padding: 7px 8px;
+  text-align: left;
+}
+.inv-td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 7px 8px;
+  vertical-align: top;
+}
+.inv-col-n { width: 24px; }
+.inv-col-num { text-align: right; white-space: nowrap; }
+.inv-col-desc { min-width: 40%; }
+.inv-strong { font-weight: 600; }
+.inv-items thead { display: table-header-group; } /* repeat on every printed page */
+.inv-items tr { page-break-inside: avoid; }
+
+/* Totals + words */
+.inv-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: flex-start;
+  margin-top: 14px;
+  page-break-inside: avoid;
+}
+.inv-words { flex: 1; min-width: 0; }
+.inv-words-value {
+  margin: 0;
+  font-size: 9.5pt;
+  font-style: italic;
+  color: #374151;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.inv-totals { width: 230px; flex-shrink: 0; }
+.inv-totals-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3.5px 0;
+  font-size: 10pt;
+}
+.inv-totals-total {
+  border-top: 1.5px solid #16181d;
+  margin-top: 4px;
+  padding-top: 6px;
+  font-weight: 800;
+  font-size: 11.5pt;
+}
+.inv-totals-due {
+  background: #f3f4f6;
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin-top: 4px;
+  font-weight: 800;
+}
+.inv-totals-due-paid { color: #15803d; }
+
+/* Payments + notes */
+.inv-extra {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+  page-break-inside: avoid;
+}
+.inv-extra > div { flex: 1; min-width: 0; }
+.inv-payments { margin: 0; padding: 0; list-style: none; font-size: 9.5pt; color: #374151; }
+.inv-payments li { padding: 3px 0; border-bottom: 1px solid #f3f4f6; }
+.inv-note-inline { color: #6b7280; }
+.inv-notes {
+  margin: 0;
+  font-size: 9.5pt;
+  color: #374151;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+}
+
+/* Footer */
+.inv-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid #d1d5db;
+  font-size: 8pt;
+  color: #6b7280;
+}
+.inv-footer p { margin: 0; }
+
+/* --------------------------------------------------------------------------
+ * Print pipeline: with the body stamped .printing-invoice, hide EVERYTHING
+ * (the app, both dialogs — preview and invoice) except the hidden portal copy
+ * of the document. Plain Ctrl+P without a preview prints the app as usual.
+ * -------------------------------------------------------------------------- */
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  body.printing-invoice {
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body.printing-invoice #root,
+  body.printing-invoice [role='presentation'] {
+    display: none !important;
+  }
+
+  body.printing-invoice .invoice-print-doc {
+    display: block !important;
+  }
+
+  /* Print copy of the sheet: no shadow, full width, page margins come from
+     the sheet's own padding so the header band prints edge-to-edge cleanly. */
+  body.printing-invoice .invoice-print-doc .inv-sheet {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+}
